@@ -41,9 +41,11 @@
 
 已解析 video stream metadata、session header、configuration packet 和 media packet。H264 与 H265 Annex B 流通过 VideoToolbox 配置和解码，再发布到供 SwiftUI 使用的 `ScrcpyVideoSurface`。
 
+`ScrcpyVideoSurface` 使用 `VTCreateCGImageFromCVPixelBuffer` 转换每个解码后的 `CVPixelBuffer`，再在主队列发布生成的 `CGImage`。不得恢复之前的 `CIContext.createCGImage` 路径：该路径会在 VideoToolbox callback queue 同步触发 Metal texture readback；启用 Xcode Metal API Validation 时，可能以 `EXC_BAD_ACCESS` 停在 `agxaAssertBufferIsValid`。直接显示 pixel buffer 的 display layer 可以避免逐帧转换为 `CGImage`，但该渲染路径尚未实现。
+
 启用音频时，OPUS、AAC 和 FLAC 的 configuration packet 会转换成 `AudioConverter` 所需的 Core Audio cookie；解码后的双声道 PCM 会排队播放。RAW packet 携带未压缩 PCM，不经过压缩解码，直接进入播放链路。renderer 会应用所选音量。
 
-control socket 在整个会话中保持连接；画面上的指针按下、移动和抬起事件会序列化为官方 scrcpy touch message。键盘、滚轮、剪贴板和设备操作等其他 control message 类型尚未形成完整的原生路由层，不得描述为已经全部完成。
+control socket 在整个会话中保持连接。当前原生路由层已使用官方 scrcpy control 协议序列化键盘 keycode 与 UTF-8 文本、鼠标与触控输入、保留阶段的滚轮事件、剪贴板读取/写入消息以及启动应用请求。未在此列出的 control message 类型仍不完整，不得描述为已经全部完成。
 
 应用专属 virtual-display 启动目前仍临时依赖可执行 scrcpy；尚未进入与主会话相同的 native pipeline。
 
@@ -62,4 +64,4 @@ swiftc -parse-as-library \
   -o /tmp/check-codec-selection && /tmp/check-codec-selection
 ```
 
-媒体链路改动后同时执行常规 Xcode build 与静态分析。音频播放和触控路由必须继续遵守顺序连接契约以及官方协议兼容性。
+媒体链路改动后同时执行常规 Xcode build 与静态分析。启用 Xcode Metal API Validation，分别验证 H264 与 H265 的首帧和持续播放；decoder callback stack 不得再进入 Core Image、`MTLDebugTexture` 或 AGX texture-readback 路径。音频播放和触控路由必须继续遵守顺序连接契约以及官方协议兼容性。

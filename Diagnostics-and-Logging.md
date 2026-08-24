@@ -18,6 +18,12 @@ All application logs, helper diagnostics, protocol errors, and event/error detai
 4. For native scrcpy, inspect server-asset checksum, push/forward/start result, required socket order, metadata, decoder/codec output, and cleanup.
 5. Record reproduction conditions and English technical detail before changing retry or timeout behavior.
 
+## Native video crash triage
+
+An Xcode stop on `EXC_BAD_ACCESS` is not automatically a UI hang. Preserve the paused process long enough to inspect the failing thread and capture its complete stack. If the stack runs from the VideoToolbox callback through `ScrcpyVideoSurface.publish`, Core Image or `MTLDebugTexture`, and then `agxaAssertBufferIsValid`, treat frame publication and Metal texture readback as the primary suspect rather than ADB or socket startup.
+
+The current implementation converts decoded `CVPixelBuffer` frames with `VTCreateCGImageFromCVPixelBuffer`; the removed `CIContext.createCGImage` route must not be reintroduced. See [Native scrcpy Session](Native-scrcpy-Session) for the media-path contract and regression checks.
+
 ## Verification expectations
 
 Exercise success, no-tool, timeout, cancellation, disconnect, malformed-data, and partial-data paths. A diagnostic change must not convert a protocol failure into a silent empty screen, and an error message shown to users must remain localized even when its saved technical detail is English.

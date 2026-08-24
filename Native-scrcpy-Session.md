@@ -41,9 +41,11 @@ The native session selects a codec, a remote encoder, and a compatible local dec
 
 Video stream metadata, session headers, configuration packets, and media packets are parsed. H264 and H265 Annex B streams are configured and decoded through VideoToolbox, then published to `ScrcpyVideoSurface` for SwiftUI.
 
+`ScrcpyVideoSurface` converts each decoded `CVPixelBuffer` with `VTCreateCGImageFromCVPixelBuffer` and publishes the resulting `CGImage` on the main queue. Do not restore the previous `CIContext.createCGImage` path: it forced a synchronous Metal texture readback on the VideoToolbox callback queue and, with Xcode Metal API Validation active, could stop in `agxaAssertBufferIsValid` with `EXC_BAD_ACCESS`. A direct pixel-buffer display layer would avoid per-frame `CGImage` conversion, but that rendering route is not implemented.
+
 When audio is enabled, OPUS, AAC, and FLAC configuration packets are converted to the Core Audio cookies required by `AudioConverter`; decoded stereo PCM is queued for playback. RAW packets carry uncompressed PCM, bypass compressed decoding, and are played directly. The selected audio volume is applied by the renderer.
 
-The control socket is retained for the session, and pointer down/move/up events from the video surface are serialized as official scrcpy touch messages. Other control-message families, such as keyboard, scroll, clipboard, and device actions, are not yet a complete native routing layer and must not be documented as finished.
+The control socket is retained for the session. The native routing layer serializes keyboard keycodes and UTF-8 text, mouse and touch input, phase-aware scrolling, clipboard get/set messages, and start-app requests with the official scrcpy control protocol. Control families not listed here remain incomplete and must not be documented as finished.
 
 App-specific virtual-display launch remains temporarily executable-backed; it is not yet the same native primary-session pipeline.
 
@@ -62,4 +64,4 @@ swiftc -parse-as-library \
   -o /tmp/check-codec-selection && /tmp/check-codec-selection
 ```
 
-Run both the normal Xcode build and static analysis after changes to the media pipeline. Audio playback and touch routing must retain the ordered-connection contract and official protocol compatibility.
+Run both the normal Xcode build and static analysis after changes to the media pipeline. Test first-frame and sustained playback for both H264 and H265 with Xcode Metal API Validation enabled; the decoder callback stack must not enter Core Image, `MTLDebugTexture`, or the AGX texture-readback path. Audio playback and touch routing must retain the ordered-connection contract and official protocol compatibility.
